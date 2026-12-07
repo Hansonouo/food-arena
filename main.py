@@ -6,8 +6,8 @@ from battle import play_match, report
 
 pygame.init()
 screen = pygame.display.set_mode((360,640))
-font = pygame.font.SysFont("microsoftjhenghei", 32)
-small_font = pygame.font.SysFont("microsoftjhenghei", 16)
+font = pygame.font.Font("assets/Cubic_11.ttf", 33)
+small_font = pygame.font.Font("assets/Cubic_11.ttf", 11)
 foods = load_foods("data/foods.csv")
 lineup = random.sample(foods, 8)
 pygame.display.set_caption("Food Arena")
