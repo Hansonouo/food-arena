@@ -42,8 +42,7 @@ def play_round(fighters):
 
     return winners
 
-def play_match(a, b):
-    stat = random.choice(STATS)
+def play_match(a, b, stat):
     winner, how = resolve(a, b, stat)
     return {"a": a, "b": b, "stat": stat, "winner": winner, "how": how}
 
