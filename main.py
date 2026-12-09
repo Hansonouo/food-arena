@@ -7,7 +7,9 @@ from battle import play_match, report, STATS, STAT_NAMES
 pygame.init()
 screen = pygame.display.set_mode((360,640))
 font = pygame.font.Font("assets/Cubic_11.ttf", 33)
+mid_font = pygame.font.Font("assets/Cubic_11.ttf", 22)
 small_font = pygame.font.Font("assets/Cubic_11.ttf", 11)
+ROUND_NAMES = {8: "八強", 4: "四強", 2: "決賽"}
 foods = load_foods("data/foods.csv")
 lineup = random.sample(foods, 8)
 pygame.display.set_caption("Food Arena")
@@ -18,15 +20,15 @@ def draw_card(food, rect):
     text_rect = text.get_rect(center=rect.center)
     screen.blit(text, text_rect)
 
-def draw_fighter(food, rect, reveal):
+def draw_fighter(food, rect, reveal, highlight):
     pygame.draw.rect(screen, (255, 170, 60), rect, border_radius=8)
     name = font.render(food["name"], True, (30, 20, 20))
     screen.blit(name, name.get_rect(center=(rect.centerx, rect.y + 25)))
 
     for i, stat in enumerate(STATS):
         y = rect.y + 60 + i * 24
-        label = small_font.render(STAT_NAMES[stat], True, (30, 20, 20))
-        screen.blit(label, (rect.x + 12, y))
+        stat_label = small_font.render(STAT_NAMES[stat], True, (30, 20, 20))
+        screen.blit(stat_label, (rect.x + 12, y))
         pygame.draw.rect(screen, (150, 100, 40), pygame.Rect(rect.x + 90, y, 150, 14))
         if reveal:
             pygame.draw.rect(screen, (90, 190, 120), pygame.Rect(rect.x + 90, y, food[stat] * 10, 14))
@@ -34,6 +36,8 @@ def draw_fighter(food, rect, reveal):
             blocks = (food[stat] + 2) // 3
             for k in range(blocks):
                 pygame.draw.rect(screen, (90, 190, 120), pygame.Rect(rect.x + 90 + k * 30, y , 28, 14))
+        if stat == highlight:
+            pygame.draw.rect(screen, (255, 255, 255), pygame.Rect(rect.x + 6, y - 4, rect.width - 12, 22), 2, border_radius=4)
 
 async def main():
     running = True
@@ -79,28 +83,30 @@ async def main():
                 draw_card(food, pygame.Rect(x, y, 150, 80))
 
             pygame.draw.rect(screen, (90, 190, 120), button, border_radius=8)
-            label = font.render("開戰", True, (30, 20, 20))
-            screen.blit(label, label.get_rect(center=button.center))    
+            start_text = font.render("開戰", True, (30, 20, 20))
+            screen.blit(start_text, start_text.get_rect(center=button.center))    
 
         elif scene == "match":
+            round_text = mid_font.render(f"{ROUND_NAMES[len(fighters)]} {match_no + 1}/{len(fighters) // 2}", True, (255, 255, 255))
+            screen.blit(round_text, round_text.get_rect(center=(180, 20)))
             a = fighters[match_no * 2]
             b = fighters[match_no * 2 + 1]
-            draw_fighter(a, pygame.Rect(40, 100, 280, 140), result is not None)
-            draw_fighter(b, pygame.Rect(40, 330, 280, 140), result is not None)
+            draw_fighter(a, pygame.Rect(40, 100, 280, 140), result is not None, current_stat)
+            draw_fighter(b, pygame.Rect(40, 330, 280, 140), result is not None, current_stat)
             stat_text = font.render(f"本場比：{STAT_NAMES[current_stat]}", True, (255, 255, 255))
             screen.blit(stat_text, stat_text.get_rect(center=(180, 55)))
             vs = font.render("VS", True, (255, 255, 255)) 
             screen.blit(vs, vs.get_rect(center=(180, 285)))
             if result is None:
                 pygame.draw.rect(screen, (90, 190, 120), button, border_radius=8)
-                label = font.render("開打", True, (30, 20, 20))
-                screen.blit(label, label.get_rect(center=button.center))  
+                fight_text = font.render("開打", True, (30, 20, 20))
+                screen.blit(fight_text, fight_text.get_rect(center=button.center))  
             else:
-                label = small_font.render(report(result), True, (255, 255, 255))
-                screen.blit(label, label.get_rect(center=(180, 500)))
+                report_text = small_font.render(report(result), True, (255, 255, 255))
+                screen.blit(report_text, report_text.get_rect(center=(180, 500)))
                 pygame.draw.rect(screen, (90, 190, 120), button, border_radius=8)
-                label = font.render("下一場", True, (30, 20, 20))
-                screen.blit(label, label.get_rect(center=button.center))  
+                next_text = font.render("下一場", True, (30, 20, 20))
+                screen.blit(next_text, next_text.get_rect(center=button.center))  
 
         elif scene == "champion":
             title = font.render("今天就吃", True, (255, 255, 255))
