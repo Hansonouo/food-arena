@@ -11,7 +11,6 @@ mid_font = pygame.font.Font("assets/Cubic_11.ttf", 22)
 small_font = pygame.font.Font("assets/Cubic_11.ttf", 11)
 ROUND_NAMES = {8: "八強", 4: "四強", 2: "決賽"}
 foods = load_foods("data/foods.csv")
-lineup = random.sample(foods, 8)
 pygame.display.set_caption("Food Arena")
 
 def draw_card(food, rect):
@@ -20,8 +19,11 @@ def draw_card(food, rect):
     text_rect = text.get_rect(center=rect.center)
     screen.blit(text, text_rect)
 
-def draw_fighter(food, rect, reveal, highlight):
-    pygame.draw.rect(screen, (255, 170, 60), rect, border_radius=8)
+def draw_fighter(food, rect, reveal, highlight, status):
+    color = (255, 170, 60)
+    if status == "lose":
+        color = (120, 120, 120)
+    pygame.draw.rect(screen, color, rect, border_radius=8)
     name = font.render(food["name"], True, (30, 20, 20))
     screen.blit(name, name.get_rect(center=(rect.centerx, rect.y + 25)))
 
@@ -30,17 +32,24 @@ def draw_fighter(food, rect, reveal, highlight):
         stat_label = small_font.render(STAT_NAMES[stat], True, (30, 20, 20))
         screen.blit(stat_label, (rect.x + 12, y))
         pygame.draw.rect(screen, (150, 100, 40), pygame.Rect(rect.x + 90, y, 150, 14))
+
         if reveal:
             pygame.draw.rect(screen, (90, 190, 120), pygame.Rect(rect.x + 90, y, food[stat] * 10, 14))
         else:
             blocks = (food[stat] + 2) // 3
             for k in range(blocks):
                 pygame.draw.rect(screen, (90, 190, 120), pygame.Rect(rect.x + 90 + k * 30, y , 28, 14))
+        
         if stat == highlight:
             pygame.draw.rect(screen, (255, 255, 255), pygame.Rect(rect.x + 6, y - 4, rect.width - 12, 22), 2, border_radius=4)
 
+    if status == "win":
+        win_text = mid_font.render("勝", True, (200, 40, 40))
+        screen.blit(win_text, win_text.get_rect(center=(rect.right - 25, rect.y + 25)))
+
 async def main():
     running = True
+    lineup = random.sample(foods, 8)
     scene = "lineup"
     fighters = []
     winners = []
@@ -70,7 +79,13 @@ async def main():
                             match_no = 0
                             if len(fighters) == 1:
                                 scene = "champion"
-
+                    elif scene == "champion" and button.collidepoint(event.pos):
+                        scene = "lineup"
+                        lineup = random.sample(foods, 8)
+                        fighters = []
+                        winners = []
+                        match_no = 0
+                        result = None
 
         screen.fill((40, 30, 50))
 
@@ -91,8 +106,17 @@ async def main():
             screen.blit(round_text, round_text.get_rect(center=(180, 20)))
             a = fighters[match_no * 2]
             b = fighters[match_no * 2 + 1]
-            draw_fighter(a, pygame.Rect(40, 100, 280, 140), result is not None, current_stat)
-            draw_fighter(b, pygame.Rect(40, 330, 280, 140), result is not None, current_stat)
+            a_status = None
+            b_status = None
+            if result is not None:
+                if result["winner"] is a:
+                    a_status = "win"
+                    b_status = "lose"
+                else:
+                    a_status = "lose"
+                    b_status = "win"
+            draw_fighter(a, pygame.Rect(40, 100, 280, 140), result is not None, current_stat, a_status)
+            draw_fighter(b, pygame.Rect(40, 330, 280, 140), result is not None, current_stat, b_status)
             stat_text = font.render(f"本場比：{STAT_NAMES[current_stat]}", True, (255, 255, 255))
             screen.blit(stat_text, stat_text.get_rect(center=(180, 55)))
             vs = font.render("VS", True, (255, 255, 255)) 
@@ -112,6 +136,9 @@ async def main():
             title = font.render("今天就吃", True, (255, 255, 255))
             screen.blit(title, title.get_rect(center=(180, 150)))
             draw_card(fighters[0], pygame.Rect(40, 230, 280, 140))
+            pygame.draw.rect(screen, (0, 255, 0), button, border_radius=8)
+            again_text = font.render("再來一局", True, (30, 20, 20))
+            screen.blit(again_text, again_text.get_rect(center=button.center))
 
         pygame.display.flip()
         await asyncio.sleep(0)
