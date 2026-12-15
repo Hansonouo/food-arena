@@ -2,7 +2,8 @@ import asyncio
 import pygame
 import random
 from foods import load_foods
-from battle import play_match, report, STATS, STAT_NAMES
+from battle import play_match, report, STATS, STAT_NAMES, apply_bonus, BONUS_BY_ROUND
+from questions import QUESTIONS
 
 pygame.init()
 screen = pygame.display.set_mode((360,640))
@@ -47,10 +48,15 @@ def draw_fighter(food, rect, reveal, highlight, status):
         win_text = mid_font.render("勝", True, (200, 40, 40))
         screen.blit(win_text, win_text.get_rect(center=(rect.right - 25, rect.y + 25)))
 
+def option_rect(i):
+    return pygame.Rect(30, 160 + i * 90, 300, 75)
+
 async def main():
     running = True
     lineup = random.sample(foods, 8)
     scene = "lineup"
+    question = None
+    bonus_types = []
     fighters = []
     winners = []
     match_no = 0
@@ -63,9 +69,16 @@ async def main():
                     running = False
                 elif event.type == pygame.MOUSEBUTTONDOWN:
                     if scene == "lineup" and button.collidepoint(event.pos):
-                        scene = "match"
-                        fighters = lineup
-                        current_stat = random.choice(STATS)
+                        scene = "question"
+                        question = random.choice(QUESTIONS)
+                    elif scene == "question":
+                        for i, opt in enumerate(question["options"]):
+                            if option_rect(i).collidepoint(event.pos):
+                                bonus_types = opt["types"]
+                                fighters = apply_bonus(lineup, bonus_types, BONUS_BY_ROUND[len(lineup)])
+                                print([(f["name"], f["type"], f["health"] + f["guilt"] + f["satisfaction"]) for f in fighters])
+                                current_stat = random.choice(STATS)
+                                scene = "match"
                     elif scene == "match" and result is None and button.collidepoint(event.pos):
                         result = play_match(fighters[match_no * 2], fighters[match_no * 2 + 1], current_stat)
                     elif scene == "match" and result is not None and button.collidepoint(event.pos):
@@ -79,8 +92,15 @@ async def main():
                             match_no = 0
                             if len(fighters) == 1:
                                 scene = "champion"
+                            else:
+                                base_by_id = {f["id"]: f for f in lineup}
+                                base_fighters = [base_by_id[f["id"]] for f in fighters]
+                                fighters = apply_bonus(base_fighters, bonus_types, BONUS_BY_ROUND[len(base_fighters)])
+                                print([(f["name"], f["type"], f["health"] + f["guilt"] + f["satisfaction"]) for f in fighters])
                     elif scene == "champion" and button.collidepoint(event.pos):
                         scene = "lineup"
+                        question = None
+                        bonus_types = []
                         lineup = random.sample(foods, 8)
                         fighters = []
                         winners = []
@@ -100,6 +120,18 @@ async def main():
             pygame.draw.rect(screen, (90, 190, 120), button, border_radius=8)
             start_text = font.render("開戰", True, (30, 20, 20))
             screen.blit(start_text, start_text.get_rect(center=button.center))    
+
+        elif scene == "question":
+            question_text = mid_font.render(question["text"], True, (255, 255, 255))
+            screen.blit(question_text, question_text.get_rect(center=(180, 100)))
+            for i, opt in enumerate(question["options"]):
+                rect = option_rect(i)
+                pygame.draw.rect(screen, (255, 170, 60), rect, border_radius=8)
+                opt_text = mid_font.render(opt["text"], True, (30, 20, 20))
+                screen.blit(opt_text, opt_text.get_rect(center=(rect.centerx, rect.y + 25)))
+                desc_text = small_font.render(opt["desc"], True, (30, 20, 20))
+                screen.blit(desc_text, desc_text.get_rect(center=(rect.centerx, rect.y + 55)))
+            
 
         elif scene == "match":
             round_text = mid_font.render(f"{ROUND_NAMES[len(fighters)]} {match_no + 1}/{len(fighters) // 2}", True, (255, 255, 255))

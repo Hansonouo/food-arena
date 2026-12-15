@@ -2,6 +2,7 @@ import random
 
 STATS = ["health", "guilt", "satisfaction"]
 STAT_NAMES = {"health": "健康", "guilt": "罪惡感", "satisfaction": "滿足感"}
+BONUS_BY_ROUND = {8: 2, 4: 1, 2: 0}
 
 def fight(a, b, stat):
     if a[stat] > b[stat]:
@@ -53,8 +54,29 @@ def report(r):
     winner = r["winner"]
     return f"比{STAT_NAMES[stat]}：{a['name']} {a[stat]} 對 {b['name']} {b[stat]}，{winner['name']} 勝"
 
+def add_bonus(food, amount):
+    new_food = dict(food)
+    for _ in range(amount):
+        s = random.choice(STATS)
+        new_food[s] = min(new_food[s] + 1, 15)
+    return new_food
+
+def apply_bonus(lineup, bonus_types, amount):
+    result = []
+    for food in lineup:
+        if food["type"] in bonus_types:
+            result.append(add_bonus(food, amount))
+        else:
+            result.append(food)
+    return result
+
 if __name__ == "__main__":
     from foods import load_foods
     foods = load_foods("data/foods.csv")
-    r = play_match(foods[0], foods[1])
-    print(report(r))
+    f = {"name": "測試", "health": 5, "guilt": 14, "satisfaction": 9}
+    lineup = foods[:8]
+    new_lineup = apply_bonus(lineup, ["湯", "麵"], 2)
+    for old, new in zip(lineup, new_lineup):
+        old_total = old["health"] + old["guilt"] + old["satisfaction"]
+        new_total = new["health"] + new["guilt"] + new["satisfaction"]
+        print(old["name"], old["type"], old_total, "→", new_total)
