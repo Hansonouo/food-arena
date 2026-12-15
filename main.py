@@ -4,6 +4,7 @@ import random
 from foods import load_foods
 from battle import play_match, report, STATS, STAT_NAMES, apply_bonus, BONUS_BY_ROUND
 from questions import QUESTIONS
+from cards import deal_hand
 
 pygame.init()
 screen = pygame.display.set_mode((360,640))
@@ -51,6 +52,9 @@ def draw_fighter(food, rect, reveal, highlight, status):
 def option_rect(i):
     return pygame.Rect(30, 160 + i * 90, 300, 75)
 
+def hand_rect(i):
+    return pygame.Rect(35, 170 + i * 85, 290, 75)
+
 async def main():
     running = True
     lineup = random.sample(foods, 8)
@@ -63,12 +67,26 @@ async def main():
     result = None
     current_stat = None
     button = pygame.Rect(60, 540, 240, 60)
+    hand = []
+    card_button = pygame.Rect(110, 480, 140, 45)
+    show_hand = False
+    close_button = pygame.Rect(110, 440, 140, 45)
+    played_card = None
     while running:
         for event in pygame.event.get():
                 if event.type == pygame.QUIT:
                     running = False
                 elif event.type == pygame.MOUSEBUTTONDOWN:
-                    if scene == "lineup" and button.collidepoint(event.pos):
+                    if show_hand:
+                        if close_button.collidepoint(event.pos):
+                            show_hand = False
+                        for i, card in enumerate(hand):
+                            if hand_rect(i).collidepoint(event.pos):
+                                played_card = card
+                                hand.remove(card)
+                                show_hand = False
+                                break
+                    elif scene == "lineup" and button.collidepoint(event.pos):
                         scene = "question"
                         question = random.choice(QUESTIONS)
                     elif scene == "question":
@@ -79,10 +97,14 @@ async def main():
                                 print([(f["name"], f["type"], f["health"] + f["guilt"] + f["satisfaction"]) for f in fighters])
                                 current_stat = random.choice(STATS)
                                 scene = "match"
+                                hand = deal_hand(3)
+                    elif scene == "match" and result is None and played_card is None and card_button.collidepoint(event.pos):
+                        show_hand = True
                     elif scene == "match" and result is None and button.collidepoint(event.pos):
                         result = play_match(fighters[match_no * 2], fighters[match_no * 2 + 1], current_stat)
                     elif scene == "match" and result is not None and button.collidepoint(event.pos):
                         winners.append(result["winner"])
+                        played_card = None
                         match_no += 1
                         result = None
                         current_stat = random.choice(STATS)
@@ -101,6 +123,8 @@ async def main():
                         scene = "lineup"
                         question = None
                         bonus_types = []
+                        hand = []
+                        played_card = None
                         lineup = random.sample(foods, 8)
                         fighters = []
                         winners = []
@@ -131,7 +155,6 @@ async def main():
                 screen.blit(opt_text, opt_text.get_rect(center=(rect.centerx, rect.y + 25)))
                 desc_text = small_font.render(opt["desc"], True, (30, 20, 20))
                 screen.blit(desc_text, desc_text.get_rect(center=(rect.centerx, rect.y + 55)))
-            
 
         elif scene == "match":
             round_text = mid_font.render(f"{ROUND_NAMES[len(fighters)]} {match_no + 1}/{len(fighters) // 2}", True, (255, 255, 255))
@@ -156,13 +179,32 @@ async def main():
             if result is None:
                 pygame.draw.rect(screen, (90, 190, 120), button, border_radius=8)
                 fight_text = font.render("開打", True, (30, 20, 20))
-                screen.blit(fight_text, fight_text.get_rect(center=button.center))  
+                screen.blit(fight_text, fight_text.get_rect(center=button.center))
+                if played_card is None:
+                    pygame.draw.rect(screen, (230, 190, 90), card_button, border_radius=8)
+                    card_text = mid_font.render(f"出牌 ({len(hand)})", True, (30, 20, 20))
+                    screen.blit(card_text, card_text.get_rect(center=card_button.center))
+                else:
+                    played_text = mid_font.render(f"已出：{played_card['name']}", True, (255, 255, 255))
+                    screen.blit(played_text, played_text.get_rect(center=card_button.center))  
             else:
                 report_text = small_font.render(report(result), True, (255, 255, 255))
                 screen.blit(report_text, report_text.get_rect(center=(180, 500)))
                 pygame.draw.rect(screen, (90, 190, 120), button, border_radius=8)
                 next_text = font.render("下一場", True, (30, 20, 20))
-                screen.blit(next_text, next_text.get_rect(center=button.center))  
+                screen.blit(next_text, next_text.get_rect(center=button.center)) 
+            if show_hand:
+                pygame.draw.rect(screen, (70, 55, 85), pygame.Rect(20, 120, 320, 380), border_radius=12)
+                for i, card in enumerate(hand):
+                    rect = hand_rect(i)
+                    pygame.draw.rect(screen, (230, 190, 90), rect, border_radius=8)
+                    name_text = mid_font.render(card["name"], True, (30, 20, 20))
+                    screen.blit(name_text, name_text.get_rect(center=(rect.centerx, rect.y + 25)))
+                    desc_text = small_font.render(card["desc"], True, (30, 20, 20))
+                    screen.blit(desc_text, desc_text.get_rect(center=(rect.centerx, rect.y + 55)))
+                pygame.draw.rect(screen, (150, 150, 150), close_button, border_radius=8)
+                close_text = mid_font.render("先不用", True, (30, 20, 20))
+                screen.blit(close_text, close_text.get_rect(center=close_button.center)) 
 
         elif scene == "champion":
             title = font.render("今天就吃", True, (255, 255, 255))
