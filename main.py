@@ -101,7 +101,7 @@ async def main():
                     elif scene == "match" and result is None and played_card is None and card_button.collidepoint(event.pos):
                         show_hand = True
                     elif scene == "match" and result is None and button.collidepoint(event.pos):
-                        result = play_match(fighters[match_no * 2], fighters[match_no * 2 + 1], current_stat)
+                        result = play_match(fighters[match_no * 2], fighters[match_no * 2 + 1], current_stat, played_card)
                     elif scene == "match" and result is not None and button.collidepoint(event.pos):
                         winners.append(result["winner"])
                         played_card = None

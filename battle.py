@@ -4,16 +4,16 @@ STATS = ["health", "guilt", "satisfaction"]
 STAT_NAMES = {"health": "健康", "guilt": "罪惡感", "satisfaction": "滿足感"}
 BONUS_BY_ROUND = {8: 2, 4: 1, 2: 0}
 
-def fight(a, b, stat):
-    if a[stat] > b[stat]:
-        return a
-    elif a[stat] < b[stat]:
-        return b
-    else:
+def fight(a, b, stat, reverse=False):
+    if a[stat] == b[stat]:
         return None
+    a_wins = a[stat] > b[stat]
+    if reverse:
+        a_wins = a[stat] < b[stat]
+    return a if a_wins else b
 
-def resolve(a, b, stat):
-    winner = fight(a, b, stat)
+def resolve(a, b, stat, reverse=False):
+    winner = fight(a, b, stat, reverse)
     if winner is not None:
         return winner, "stat"
     
@@ -24,10 +24,9 @@ def resolve(a, b, stat):
     random.shuffle(others)
 
     for s in others:
-        if a[s] > b[s]:
-            return a, "overtime"
-        elif a[s] < b[s]:
-            return b, "overtime"
+        winner = fight(a, b, s, reverse)
+        if winner is not None:
+            return winner, "overtime"
     
     return random.choice([a, b]), "coin"
 
@@ -43,16 +42,20 @@ def play_round(fighters):
 
     return winners
 
-def play_match(a, b, stat):
-    winner, how = resolve(a, b, stat)
-    return {"a": a, "b": b, "stat": stat, "winner": winner, "how": how}
+def play_match(a, b, stat, card=None):
+    reverse = card is not None and card["id"] == "reverse"
+    winner, how = resolve(a, b, stat, reverse)
+    return {"a": a, "b": b, "stat": stat, "winner": winner, "how": how, "reverse": reverse}
 
 def report(r):
     a = r["a"]
     b = r["b"]
     stat = r["stat"]
     winner = r["winner"]
-    return f"比{STAT_NAMES[stat]}：{a['name']} {a[stat]} 對 {b['name']} {b[stat]}，{winner['name']} 勝"
+    text = f"比{STAT_NAMES[stat]}：{a['name']} {a[stat]} 對 {b['name']} {b[stat]}，{winner['name']} 勝"
+    if r["reverse"]:
+        text = text + "（顛倒乾坤：低者勝）"
+    return text
 
 def add_bonus(food, amount):
     new_food = dict(food)
@@ -71,12 +74,11 @@ def apply_bonus(lineup, bonus_types, amount):
     return result
 
 if __name__ == "__main__":
-    from foods import load_foods
-    foods = load_foods("data/foods.csv")
-    f = {"name": "測試", "health": 5, "guilt": 14, "satisfaction": 9}
-    lineup = foods[:8]
-    new_lineup = apply_bonus(lineup, ["湯", "麵"], 2)
-    for old, new in zip(lineup, new_lineup):
-        old_total = old["health"] + old["guilt"] + old["satisfaction"]
-        new_total = new["health"] + new["guilt"] + new["satisfaction"]
-        print(old["name"], old["type"], old_total, "→", new_total)
+    a = {"name": "A", "health": 10, "guilt": 5, "satisfaction": 13}
+    b = {"name": "B", "health": 4, "guilt": 9, "satisfaction": 15}
+    print(resolve(a, b, "health")[0]["name"])
+    print(resolve(a, b, "health", True)[0]["name"])
+    c = {"name": "C", "health": 6, "guilt": 5, "satisfaction": 13}
+    d = {"name": "D", "health": 6, "guilt": 9, "satisfaction": 15}
+    print(resolve(c, d, "health")[0]["name"])
+    print(resolve(c, d, "health", True)[0]["name"])
