@@ -72,18 +72,32 @@ async def main():
     show_hand = False
     close_button = pygame.Rect(110, 440, 140, 45)
     played_card = None
+    pending_card = None
     while running:
         for event in pygame.event.get():
                 if event.type == pygame.QUIT:
                     running = False
                 elif event.type == pygame.MOUSEBUTTONDOWN:
-                    if show_hand:
+                    if pending_card is not None:
+                        if close_button.collidepoint(event.pos):
+                            pending_card = None
+                        for i, s in enumerate(STATS):
+                            if hand_rect(i).collidepoint(event.pos):
+                                current_stat = s
+                                played_card = pending_card
+                                hand.remove(pending_card)
+                                pending_card = None
+                                break
+                    elif show_hand:
                         if close_button.collidepoint(event.pos):
                             show_hand = False
                         for i, card in enumerate(hand):
                             if hand_rect(i).collidepoint(event.pos):
-                                played_card = card
-                                hand.remove(card)
+                                if card["id"] == "pick_stat":
+                                    pending_card = card
+                                else:
+                                    played_card = card
+                                    hand.remove(card)
                                 show_hand = False
                                 break
                     elif scene == "lineup" and button.collidepoint(event.pos):
@@ -105,6 +119,7 @@ async def main():
                     elif scene == "match" and result is not None and button.collidepoint(event.pos):
                         winners.append(result["winner"])
                         played_card = None
+                        pending_card = None
                         match_no += 1
                         result = None
                         current_stat = random.choice(STATS)
@@ -124,6 +139,7 @@ async def main():
                         question = None
                         bonus_types = []
                         hand = []
+                        pending_card = None
                         played_card = None
                         lineup = random.sample(foods, 8)
                         fighters = []
@@ -205,6 +221,18 @@ async def main():
                 pygame.draw.rect(screen, (150, 150, 150), close_button, border_radius=8)
                 close_text = mid_font.render("先不用", True, (30, 20, 20))
                 screen.blit(close_text, close_text.get_rect(center=close_button.center)) 
+            if pending_card is not None:
+                pygame.draw.rect(screen, (70, 55, 85), pygame.Rect(20, 120, 320, 380), border_radius=12)
+                title_text = mid_font.render("要比哪個數值？", True, (255, 255, 255))
+                screen.blit(title_text, title_text.get_rect(center=(180, 145)))
+                for i, s in enumerate(STATS):
+                    rect = hand_rect(i)
+                    pygame.draw.rect(screen, (230, 190, 90), rect, border_radius=8)
+                    stat_name = mid_font.render(STAT_NAMES[s], True, (30, 20, 20))
+                    screen.blit(stat_name, stat_name.get_rect(center=rect.center))
+                pygame.draw.rect(screen, (150, 150, 150), close_button, border_radius=8)
+                back_text = mid_font.render("返回", True, (30, 20, 20))
+                screen.blit(back_text, back_text.get_rect(center=close_button.center))
 
         elif scene == "champion":
             title = font.render("今天就吃", True, (255, 255, 255))
