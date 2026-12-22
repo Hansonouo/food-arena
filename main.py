@@ -21,7 +21,7 @@ def draw_card(food, rect):
     text_rect = text.get_rect(center=rect.center)
     screen.blit(text, text_rect)
 
-def draw_fighter(food, rect, reveal, highlight, status):
+def draw_fighter(food, rect, reveal, highlight, status, base=None):
     color = (255, 170, 60)
     if status == "lose":
         color = (120, 120, 120)
@@ -36,7 +36,18 @@ def draw_fighter(food, rect, reveal, highlight, status):
         pygame.draw.rect(screen, (150, 100, 40), pygame.Rect(rect.x + 90, y, 150, 14))
 
         if reveal:
-            pygame.draw.rect(screen, (90, 190, 120), pygame.Rect(rect.x + 90, y, food[stat] * 10, 14))
+            new = food[stat]
+            old = base[stat] if base is not None else new
+            same = min(old, new)
+            pygame.draw.rect(screen, (90, 190, 120), pygame.Rect(rect.x + 90, y, min(same, 15) * 10, 14))
+            if new > old:
+                pygame.draw.rect(screen, (255, 230, 80), pygame.Rect(rect.x + 90 + same * 10, y, (min(new, 15) - old) * 10, 14))
+                diff_text = small_font.render(f"+{new - old}", True, (30, 20, 20))
+                screen.blit(diff_text, (rect.x + 248, y))
+            elif new < old:
+                pygame.draw.rect(screen, (220, 60, 60), pygame.Rect(rect.x + 90 + new * 10, y, (old - new) * 10, 14))
+                diff_text = small_font.render(f"-{old - new}", True, (30, 20, 20))
+                screen.blit(diff_text, (rect.x + 248, y))
         else:
             blocks = (food[stat] + 2) // 3
             for k in range(blocks):
@@ -54,6 +65,11 @@ def option_rect(i):
 
 def hand_rect(i):
     return pygame.Rect(35, 170 + i * 85, 290, 75)
+
+SIDE_CARDS = ("boost", "gamble", "swap_stat")
+
+def side_rect(i):
+    return pygame.Rect(35, 170 + i * 120, 290, 100)
 
 async def main():
     running = True
@@ -73,6 +89,7 @@ async def main():
     close_button = pygame.Rect(110, 440, 140, 45)
     played_card = None
     pending_card = None
+    played_side = None
     while running:
         for event in pygame.event.get():
                 if event.type == pygame.QUIT:
@@ -81,19 +98,28 @@ async def main():
                     if pending_card is not None:
                         if close_button.collidepoint(event.pos):
                             pending_card = None
-                        for i, s in enumerate(STATS):
-                            if hand_rect(i).collidepoint(event.pos):
-                                current_stat = s
-                                played_card = pending_card
-                                hand.remove(pending_card)
-                                pending_card = None
-                                break
+                        elif pending_card["id"] == "pick_stat":
+                            for i, s in enumerate(STATS):
+                                if hand_rect(i).collidepoint(event.pos):
+                                    current_stat = s
+                                    played_card = pending_card
+                                    hand.remove(pending_card)
+                                    pending_card = None
+                                    break
+                        else:
+                            for i in range(2):
+                                if side_rect(i).collidepoint(event.pos):
+                                    played_side = i
+                                    played_card = pending_card
+                                    hand.remove(pending_card)
+                                    pending_card = None
+                                    break
                     elif show_hand:
                         if close_button.collidepoint(event.pos):
                             show_hand = False
                         for i, card in enumerate(hand):
                             if hand_rect(i).collidepoint(event.pos):
-                                if card["id"] == "pick_stat":
+                                if card["id"] == "pick_stat" or card["id"] in SIDE_CARDS:
                                     pending_card = card
                                 else:
                                     played_card = card
@@ -115,10 +141,11 @@ async def main():
                     elif scene == "match" and result is None and played_card is None and card_button.collidepoint(event.pos):
                         show_hand = True
                     elif scene == "match" and result is None and button.collidepoint(event.pos):
-                        result = play_match(fighters[match_no * 2], fighters[match_no * 2 + 1], current_stat, played_card)
+                        result = play_match(fighters[match_no * 2], fighters[match_no * 2 + 1], current_stat, played_card, played_side)
                     elif scene == "match" and result is not None and button.collidepoint(event.pos):
                         winners.append(result["winner"])
                         played_card = None
+                        played_side = None
                         pending_card = None
                         match_no += 1
                         result = None
@@ -141,6 +168,7 @@ async def main():
                         hand = []
                         pending_card = None
                         played_card = None
+                        played_side = None
                         lineup = random.sample(foods, 8)
                         fighters = []
                         winners = []
@@ -186,8 +214,10 @@ async def main():
                 else:
                     a_status = "lose"
                     b_status = "win"
-            draw_fighter(a, pygame.Rect(40, 100, 280, 140), result is not None, current_stat, a_status)
-            draw_fighter(b, pygame.Rect(40, 330, 280, 140), result is not None, current_stat, b_status)
+            a_show = result["a_adj"] if result is not None else a
+            b_show = result["b_adj"] if result is not None else b
+            draw_fighter(a_show, pygame.Rect(40, 100, 280, 140), result is not None, current_stat, a_status, a)
+            draw_fighter(b_show, pygame.Rect(40, 330, 280, 140), result is not None, current_stat, b_status, b)
             stat_text = font.render(f"本場比：{STAT_NAMES[current_stat]}", True, (255, 255, 255))
             screen.blit(stat_text, stat_text.get_rect(center=(180, 55)))
             vs = font.render("VS", True, (255, 255, 255)) 
@@ -223,13 +253,22 @@ async def main():
                 screen.blit(close_text, close_text.get_rect(center=close_button.center)) 
             if pending_card is not None:
                 pygame.draw.rect(screen, (70, 55, 85), pygame.Rect(20, 120, 320, 380), border_radius=12)
-                title_text = mid_font.render("要比哪個數值？", True, (255, 255, 255))
-                screen.blit(title_text, title_text.get_rect(center=(180, 145)))
-                for i, s in enumerate(STATS):
-                    rect = hand_rect(i)
-                    pygame.draw.rect(screen, (230, 190, 90), rect, border_radius=8)
-                    stat_name = mid_font.render(STAT_NAMES[s], True, (30, 20, 20))
-                    screen.blit(stat_name, stat_name.get_rect(center=rect.center))
+                if pending_card["id"] == "pick_stat":
+                    title_text = mid_font.render("要比哪個數值？", True, (255, 255, 255))
+                    screen.blit(title_text, title_text.get_rect(center=(180, 145)))
+                    for i, s in enumerate(STATS):
+                        rect = hand_rect(i)
+                        pygame.draw.rect(screen, (230, 190, 90), rect, border_radius=8)
+                        stat_name = mid_font.render(STAT_NAMES[s], True, (30, 20, 20))
+                        screen.blit(stat_name, stat_name.get_rect(center=rect.center))
+                else:
+                    title_text = mid_font.render("要幫哪一方？", True, (255, 255, 255))
+                    screen.blit(title_text, title_text.get_rect(center=(180, 145)))
+                    for i, food in enumerate([a, b]):
+                        rect = side_rect(i)
+                        pygame.draw.rect(screen, (230, 190, 90), rect, border_radius=8)
+                        food_name = font.render(food["name"], True, (30, 20, 20))
+                        screen.blit(food_name, food_name.get_rect(center=rect.center))
                 pygame.draw.rect(screen, (150, 150, 150), close_button, border_radius=8)
                 back_text = mid_font.render("返回", True, (30, 20, 20))
                 screen.blit(back_text, back_text.get_rect(center=close_button.center))
