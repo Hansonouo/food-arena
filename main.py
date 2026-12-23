@@ -12,6 +12,9 @@ font = pygame.font.Font("assets/Cubic_11.ttf", 33)
 mid_font = pygame.font.Font("assets/Cubic_11.ttf", 22)
 small_font = pygame.font.Font("assets/Cubic_11.ttf", 11)
 ROUND_NAMES = {8: "八強", 4: "四強", 2: "決賽"}
+RESULT_DELAY = 2000
+dim_layer = pygame.Surface((360, 640), pygame.SRCALPHA)
+dim_layer.fill((0, 0, 0, 150))
 foods = load_foods("data/foods.csv")
 pygame.display.set_caption("Food Arena")
 
@@ -39,15 +42,35 @@ def draw_fighter(food, rect, reveal, highlight, status, base=None):
             new = food[stat]
             old = base[stat] if base is not None else new
             same = min(old, new)
-            pygame.draw.rect(screen, (90, 190, 120), pygame.Rect(rect.x + 90, y, min(same, 15) * 10, 14))
-            if new > old:
-                pygame.draw.rect(screen, (255, 230, 80), pygame.Rect(rect.x + 90 + same * 10, y, (min(new, 15) - old) * 10, 14))
-                diff_text = small_font.render(f"+{new - old}", True, (30, 20, 20))
-                screen.blit(diff_text, (rect.x + 248, y))
-            elif new < old:
-                pygame.draw.rect(screen, (220, 60, 60), pygame.Rect(rect.x + 90 + new * 10, y, (old - new) * 10, 14))
-                diff_text = small_font.render(f"-{old - new}", True, (30, 20, 20))
-                screen.blit(diff_text, (rect.x + 248, y))
+            bar_x = rect.x + 90
+            pygame.draw.rect(screen, (90, 190, 120), pygame.Rect(bar_x, y, min(same, 15) * 10, 14))
+            num_text = small_font.render(str(new), True, (30, 20, 20))
+            screen.blit(num_text, num_text.get_rect(midleft=(rect.x + 252, y + 7)))
+            if new != old:
+                if new > old:
+                    seg_start = bar_x + same * 10
+                    seg_end = bar_x + min(new, 15) * 10
+                    seg_color = (255, 230, 80)
+                    text_color = (30, 20, 20)
+                    label = f"+{new - old}"
+                else:
+                    seg_start = bar_x + new * 10
+                    seg_end = bar_x + old * 10
+                    seg_color = (220, 60, 60)
+                    text_color = (255, 255, 255)
+                    label = f"-{old - new}"
+                seg_w = seg_end - seg_start
+                pygame.draw.rect(screen, seg_color, pygame.Rect(seg_start, y, seg_w, 14))
+                diff_text = small_font.render(label, True, text_color)
+                if diff_text.get_width() + 2 <= seg_w:
+                    diff_rect = diff_text.get_rect(center=(seg_start + seg_w // 2, y + 7))
+                else:
+                    diff_text = small_font.render(label, True, (30, 20, 20))
+                    label_x = seg_end + 3
+                    if label_x + diff_text.get_width() > rect.x + 250:
+                        label_x = seg_start - diff_text.get_width() - 3
+                    diff_rect = diff_text.get_rect(midleft=(label_x, y + 7))
+                screen.blit(diff_text, diff_rect)
         else:
             blocks = (food[stat] + 2) // 3
             for k in range(blocks):
@@ -90,6 +113,8 @@ async def main():
     played_card = None
     pending_card = None
     played_side = None
+    result_time = 0
+    show_result = False
     while running:
         for event in pygame.event.get():
                 if event.type == pygame.QUIT:
@@ -142,13 +167,16 @@ async def main():
                         show_hand = True
                     elif scene == "match" and result is None and button.collidepoint(event.pos):
                         result = play_match(fighters[match_no * 2], fighters[match_no * 2 + 1], current_stat, played_card, played_side)
-                    elif scene == "match" and result is not None and button.collidepoint(event.pos):
+                        result_time = pygame.time.get_ticks()
+                        show_result = False
+                    elif scene == "match" and result is not None and show_result and button.collidepoint(event.pos):
                         winners.append(result["winner"])
                         played_card = None
                         played_side = None
                         pending_card = None
                         match_no += 1
                         result = None
+                        show_result = False                        
                         current_stat = random.choice(STATS)
                         if match_no * 2 >= len(fighters):
                             fighters = winners
@@ -174,6 +202,11 @@ async def main():
                         winners = []
                         match_no = 0
                         result = None
+                        show_result = False
+
+        if result is not None and not show_result:
+            if pygame.time.get_ticks() - result_time >= RESULT_DELAY:
+                show_result = True
 
         screen.fill((40, 30, 50))
 
@@ -205,19 +238,10 @@ async def main():
             screen.blit(round_text, round_text.get_rect(center=(180, 20)))
             a = fighters[match_no * 2]
             b = fighters[match_no * 2 + 1]
-            a_status = None
-            b_status = None
-            if result is not None:
-                if result["winner"] is a:
-                    a_status = "win"
-                    b_status = "lose"
-                else:
-                    a_status = "lose"
-                    b_status = "win"
             a_show = result["a_adj"] if result is not None else a
             b_show = result["b_adj"] if result is not None else b
-            draw_fighter(a_show, pygame.Rect(40, 100, 280, 140), result is not None, current_stat, a_status, a)
-            draw_fighter(b_show, pygame.Rect(40, 330, 280, 140), result is not None, current_stat, b_status, b)
+            draw_fighter(a_show, pygame.Rect(40, 100, 280, 140), result is not None, current_stat, None, a)
+            draw_fighter(b_show, pygame.Rect(40, 330, 280, 140), result is not None, current_stat, None, b)
             stat_text = font.render(f"本場比：{STAT_NAMES[current_stat]}", True, (255, 255, 255))
             screen.blit(stat_text, stat_text.get_rect(center=(180, 55)))
             vs = font.render("VS", True, (255, 255, 255)) 
@@ -233,12 +257,17 @@ async def main():
                 else:
                     played_text = mid_font.render(f"已出：{played_card['name']}", True, (255, 255, 255))
                     screen.blit(played_text, played_text.get_rect(center=card_button.center))  
-            else:
-                report_text = small_font.render(report(result), True, (255, 255, 255))
-                screen.blit(report_text, report_text.get_rect(center=(180, 500)))
+            elif show_result:
+                screen.blit(dim_layer, (0, 0))
+                pygame.draw.rect(screen, (70, 55, 85), pygame.Rect(25, 90, 310, 420), border_radius=12)
+                pygame.draw.rect(screen, (255, 230, 80), pygame.Rect(25, 90, 310, 420), 3, border_radius=12)
+                win_title = font.render("勝利！", True, (255, 230, 80))
+                screen.blit(win_title, win_title.get_rect(center=(180, 135)))
+                winner_name = font.render(result["winner"]["name"], True, (255, 255, 255))
+                screen.blit(winner_name, winner_name.get_rect(center=(180, 200)))
                 pygame.draw.rect(screen, (90, 190, 120), button, border_radius=8)
                 next_text = font.render("下一場", True, (30, 20, 20))
-                screen.blit(next_text, next_text.get_rect(center=button.center)) 
+                screen.blit(next_text, next_text.get_rect(center=button.center))
             if show_hand:
                 pygame.draw.rect(screen, (70, 55, 85), pygame.Rect(20, 120, 320, 380), border_radius=12)
                 for i, card in enumerate(hand):
